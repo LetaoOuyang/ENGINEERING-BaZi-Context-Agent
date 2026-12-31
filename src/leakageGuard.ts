@@ -51,9 +51,12 @@ function violation(type: LeakageViolationType, field_path: string, term: string,
   };
 }
 
-export function redactLeakageTerms<T>(input: T, terms: string[], replacement = "[REDACTED]"): T {
+export function redactLeakageTerms<T>(input: T, terms: string[], replacement = "[REDACTED]", caseInsensitive = false): T {
   const copy = clone(input);
-  const redactString = (value: string): string => terms.reduce((text, term) => (term ? text.replaceAll(term, replacement) : text), value);
+  const patterns = terms.filter(Boolean).map((term) => (
+    caseInsensitive ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu") : term
+  ));
+  const redactString = (value: string): string => patterns.reduce<string>((text, pattern) => text.replaceAll(pattern, () => replacement), value);
   const redact = (value: unknown): unknown => {
     if (typeof value === "string") return redactString(value);
     if (Array.isArray(value)) return value.map(redact);
@@ -100,7 +103,7 @@ export function runLeakageGuard<T>(input: T, evalCase: EvalCase, policy: Leakage
   });
 
   const redactionTerms = [...hiddenLabels, ...leakageTerms].filter(Boolean);
-  const redacted_input = redactLeakageTerms(input, redactionTerms);
+  const redacted_input = redactLeakageTerms(input, redactionTerms, "[REDACTED]", policy.direct_match_case_insensitive);
   const total_penalty = Math.min(1, violations.reduce((sum, item) => sum + item.penalty, 0));
   return {
     passed: violations.length === 0,

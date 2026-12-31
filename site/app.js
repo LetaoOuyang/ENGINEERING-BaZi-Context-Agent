@@ -37,6 +37,8 @@ let session = null;
 let forecast = null;
 let currentQuestion = null;
 let currentContextQuestion = null;
+// A reopened answer stays editable but is excluded from scoring and export until resubmitted.
+const reopenedAnswers = new Map();
 let previousCandidateScores = new Map();
 let toastTimer = 0;
 let privacyReturnTarget = null;
@@ -128,7 +130,8 @@ function renderStageOne() {
   progress.setAttribute("aria-valuenow", String(count));
   document.getElementById("question-progress-bar").style.transform = `scaleX(${count / max})`;
   text("reasoning-copy", count ? "上一项证据已计入。确定性引擎已重新比较候选。" : "候选时辰已建立。下一题将补充配置顺序中的证据。");
-  renderQuestionForm(els.questionForm, currentQuestion, session.answers.stage_one[currentQuestion.id]);
+  document.querySelector('[data-action="previous-question"]').disabled = count === 0;
+  renderQuestionForm(els.questionForm, currentQuestion, reopenedAnswers.get(currentQuestion.id));
   renderCandidates();
   showView("questions");
 }
@@ -147,6 +150,7 @@ function submitStageOne(valueOverride) {
     }
     els.questionForm.querySelectorAll("[aria-invalid]").forEach((control) => control.removeAttribute("aria-invalid"));
     session = answerQuestion(session, currentQuestion.id, value || "skip", runtimeConfig);
+    reopenedAnswers.delete(currentQuestion.id);
     renderStageOne();
   } catch (problem) {
     error.textContent = problem.message;
@@ -156,6 +160,7 @@ function submitStageOne(valueOverride) {
 function reopenStageOne(questionId) {
   if (!questionId || session.lock) return;
   const draft = structuredClone(session);
+  reopenedAnswers.set(questionId, draft.answers.stage_one[questionId]);
   delete draft.answers.stage_one[questionId];
   draft.stage_one.asked_question_ids = draft.stage_one.asked_question_ids.filter((id) => id !== questionId);
   draft.stage_one.question_count = draft.stage_one.asked_question_ids.length;
@@ -214,7 +219,8 @@ function renderContext() {
   text("context-counter", `现实问题 ${answered + 1} / ${ordered.length}`);
   text("context-question-title", currentContextQuestion.title);
   text("context-question-help", PURPOSES.D[1]);
-  renderQuestionForm(els.contextForm, currentContextQuestion, session.answers.context[currentContextQuestion.id]);
+  document.querySelector('[data-action="previous-context"]').disabled = answered === 0;
+  renderQuestionForm(els.contextForm, currentContextQuestion, reopenedAnswers.get(currentContextQuestion.id));
   showView("context");
 }
 
@@ -224,6 +230,7 @@ function submitContext(valueOverride) {
   try {
     const value = valueOverride ?? readQuestionValue(els.contextForm, currentContextQuestion);
     session = answerQuestion(session, currentContextQuestion.id, value || "skip", runtimeConfig);
+    reopenedAnswers.delete(currentContextQuestion.id);
     renderContext();
   } catch (problem) {
     error.textContent = problem.message;
@@ -234,6 +241,7 @@ function previousContext() {
   const ids = runtimeConfig.question_bank.context_policy.question_order.filter((id) => session.answers.context[id] !== undefined);
   const questionId = ids.at(-1);
   if (!questionId) return;
+  reopenedAnswers.set(questionId, session.answers.context[questionId]);
   delete session.answers.context[questionId];
   renderContext();
 }
@@ -255,11 +263,25 @@ function exportSession() {
   URL.revokeObjectURL(url);
 }
 
+function setEvidenceExpanded(expanded) {
+  const toggle = document.querySelector('[data-action="toggle-evidence"]');
+  document.getElementById("evidence-delta").hidden = !expanded;
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.querySelector("span").textContent = expanded ? "−" : "＋";
+}
+
 function clearSensitiveDom() {
   els.intakeForm.reset();
   els.forecastForm.reset();
   clear(els.questionForm);
   clear(els.contextForm);
+  delete els.questionForm.dataset.questionId;
+  delete els.contextForm.dataset.questionId;
+  document.getElementById("forecast-question").removeAttribute("aria-invalid");
+  document.getElementById("stability-badge").classList.remove("is-stable");
+  document.querySelector(".progress-track").setAttribute("aria-valuenow", "0");
+  document.getElementById("question-progress-bar").style.transform = "scaleX(0)";
+  setEvidenceExpanded(false);
   [
     "candidate-list", "review-candidates", "stability-reasons", "evidence-delta",
     "derivative-basis", "initial-basis", "event-basis", "forecast-timeline-list",
@@ -269,7 +291,9 @@ function clearSensitiveDom() {
     "question-title", "context-question-title", "forecast-question-display", "forecast-summary-copy",
     "forecast-generated-at", "forecast-chart", "forecast-error", "selected-branch-name", "selected-window",
     "selected-confidence", "selected-gap", "selected-answers", "selected-branch-glyph", "candidate-count",
-    "event-count", "evidence-coverage", "question-counter", "context-counter"
+    "event-count", "evidence-coverage", "question-counter", "context-counter", "intake-error",
+    "review-intro", "stability-badge", "question-stage-label", "question-purpose", "question-help",
+    "context-question-help", "reasoning-copy", "forecast-mode"
   ].forEach((id) => text(id, ""));
   if (els.privacyDialog.open) els.privacyDialog.close();
   if (runtimeConfig) renderIntakeForm(els.intakeForm, runtimeConfig);
@@ -280,6 +304,8 @@ function purgeSessionData() {
   forecast = null;
   currentQuestion = null;
   currentContextQuestion = null;
+  reopenedAnswers.clear();
+  privacyReturnTarget = null;
   previousCandidateScores = new Map();
   clearSensitiveDom();
 }
@@ -346,15 +372,17 @@ function bindEvents() {
     if (action === "skip-question") submitStageOne("skip");
     if (action === "previous-question") reopenStageOne(session?.stage_one?.asked_question_ids?.at(-1));
     if (action === "toggle-evidence") {
-      const delta = document.getElementById("evidence-delta");
-      delta.hidden = !delta.hidden;
-      trigger.setAttribute("aria-expanded", String(!delta.hidden));
-      trigger.querySelector("span").textContent = delta.hidden ? "＋" : "−";
+      setEvidenceExpanded(document.getElementById("evidence-delta").hidden);
     }
     if (action === "review-answers") reopenStageOne(session?.stage_one?.asked_question_ids?.at(-1));
     if (action === "lock-chart") {
-      try { session = lockWorkingChart(session, runtimeConfig); renderContext(); }
-      catch (problem) { showToast(problem.message); }
+      try {
+        session = lockWorkingChart(session, runtimeConfig);
+        reopenedAnswers.clear();
+        renderContext();
+      } catch (problem) {
+        showToast(problem.message);
+      }
     }
     if (action === "submit-context") submitContext();
     if (action === "skip-context") submitContext("skip");

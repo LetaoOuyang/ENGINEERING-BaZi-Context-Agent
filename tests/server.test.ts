@@ -140,7 +140,7 @@ test("ranking API rejects missing birth data instead of substituting a fictional
   });
 });
 
-test("ranking API returns top 3 and evidence fields", async () => {
+test("ranking API returns top 3 and evidence fields only for valid dated inputs", async () => {
   await withServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/ranking`, {
       method: "POST",
@@ -168,6 +168,24 @@ test("ranking API returns top 3 and evidence fields", async () => {
     assert.ok(Array.isArray(payload.context_box_preview));
     assert.equal(payload.ranking_context_policy, "context_box_preview_only_not_used_for_ranking");
     assert.equal(payload.context_facts_used_for_ranking, 0);
+
+    const birth_input = {
+      birth_date: "2000-02-29", birth_place: "Shanghai", recorded_time: "22:50", uncertainty_range: "auto", chart_sex: "female"
+    };
+    const post = (data: object) => fetch(`${baseUrl}/api/ranking`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data)
+    });
+    const invalidDate = await post({ birth_input: { ...birth_input, birth_date: "2001-02-29" } });
+    assert.equal(invalidDate.status, 400);
+    const mixed = await post({ birth_input, life_events: [null, "", true, "2020"].map((year) => ({ year, confidence: 0 })) });
+    assert.equal(mixed.status, 200);
+    const ranking = await mixed.json();
+    assert.deepEqual(ranking.event_backtest[0].per_event_scores.map((entry: { event: { year: number } }) => entry.event.year), [2020]);
+    assert.ok(ranking.top_candidates.every((entry: { totalScore: number; confidence: number }) => Number.isFinite(entry.totalScore) && Number.isFinite(entry.confidence)));
+    const baseline = await (await post({ birth_input })).json();
+    const scores = (items: Array<{ candidate: { candidate_id: string }; totalScore: number; confidence: number }>) =>
+      items.map(({ candidate, totalScore, confidence }) => [candidate.candidate_id, totalScore, confidence]);
+    assert.deepEqual(scores(ranking.candidates), scores(baseline.candidates));
   });
 });
 

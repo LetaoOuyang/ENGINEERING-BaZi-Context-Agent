@@ -53,8 +53,11 @@ test("required request fields return clear errors", () => {
   assert.throws(() => buildForecastInput({ ...request, user_question: "" }), (error) => error instanceof ForecastInputBuildError && error.code === "MISSING_USER_QUESTION");
 });
 
-test("forecast input rejects invalid horizon and domain", () => {
+test("forecast input rejects invalid calendar dates, horizons and domains", () => {
   const request = baseRequest();
+  assert.equal(buildForecastInput({ ...request, current_date: "2024-02-29" }).current_date, "2024-02-29");
+  assert.throws(() => buildForecastInput({ ...request, current_date: "2026-02-29" }), (error) => error instanceof ForecastInputBuildError && error.code === "INVALID_CURRENT_DATE");
+  assert.equal(validateForecastInput({ ...buildForecastInput(request), current_date: "2026-04-31" }).valid, false);
   assert.throws(() => buildForecastInput({ ...request, forecast_horizon: "99_years" }), (error) => error instanceof ForecastInputBuildError && error.code === "INVALID_FORECAST_HORIZON");
   assert.throws(() => buildForecastInput({ ...request, forecast_domains: ["career", "forbidden_domain"] }), (error) => error instanceof ForecastInputBuildError && error.code === "INVALID_FORECAST_DOMAIN");
 });
@@ -68,6 +71,14 @@ test("forecast input separates derivative function from initial value", () => {
   assert.equal(input.initial_value.known_life_events.length, request.known_life_events.length);
   assert.equal(JSON.stringify(input.derivative_function).includes("context_box"), false);
   assert.equal(JSON.stringify(input.selected_chart).includes("context_box"), false);
+
+  const mismatchedProfile = { ...request.derivative_profile, source_chart_id: "another_chart" };
+  assert.throws(() => buildForecastInput({ ...request, derivative_profile: mismatchedProfile }), /source_chart_id/);
+  assert.equal(validateForecastInput({ ...input, derivative_function: mismatchedProfile }).valid, false);
+  assert.equal(validateForecastInput({ ...input, rectification_summary: { ...input.rectification_summary, selected_chart_id: "another_chart" } }).valid, false);
+  assert.equal(validateForecastInput({ ...input, rectification_summary: { ...input.rectification_summary, ai_used_for_rectification: true } }).valid, false);
+  const noRectification = buildForecastInput({ ...request, rectification_result: undefined });
+  assert.equal(validateForecastInput(noRectification).valid, true);
 });
 
 test("forecast input emits provenance and keeps known facts out of prediction fields", () => {
@@ -80,12 +91,15 @@ test("forecast input emits provenance and keeps known facts out of prediction fi
   assert.ok(input.warnings.some((warning) => warning.includes("does not generate future predictions")));
 });
 
-test("forecast input does not mutate selected_chart or rectification_result", () => {
+test("forecast input isolates the chart, rectification result and nested context values", () => {
   const request = baseRequest();
   const selectedBefore = JSON.parse(JSON.stringify(request.selected_chart));
   const rectificationBefore = JSON.parse(JSON.stringify(request.rectification_result));
 
-  buildForecastInput(request);
+  request.context_box[0].value = ["first"];
+  const input = buildForecastInput(request);
+  request.context_box[0].value.push("later");
+  assert.deepEqual(input.initial_value.context_facts[0].value, ["first"]);
 
   assert.deepEqual(request.selected_chart, selectedBefore);
   assert.deepEqual(request.rectification_result, rectificationBefore);
@@ -151,6 +165,21 @@ test("forecast input API returns clear validation errors", async () => {
 
     assert.equal(response.status, 400);
     assert.equal(payload.error.code, "MISSING_DERIVATIVE_PROFILE");
+
+    const request = baseRequest();
+    for (const conflict of [
+      { selected_chart_id: "another_chart" },
+      { metadata: { context_box_used_for_rectification: true } },
+      { metadata: { ai_used: true } }
+    ]) {
+      const invalid = await fetch(`${baseUrl}/api/forecast-input`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...request, rectification_result: { ...request.rectification_result, ...conflict } })
+      });
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).error.code, "INVALID_CHART_EVIDENCE");
+    }
   });
 });
 

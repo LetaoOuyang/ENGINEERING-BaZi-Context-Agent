@@ -40,4 +40,10 @@ test("event backtest result exposes required output fields", () => {
   assert.equal(Array.isArray(result.matched_rules), true);
   assert.equal(Array.isArray(result.contradictions), true);
   assert.equal(Array.isArray(result.missing_information), true);
+
+  const zeroWeight = scoreEventBacktest(candidate, [{ year: 2018, type: "education", confidence: 0 }]);
+  assert.equal(zeroWeight.event_timing_fit, scoreEventBacktest(candidate, []).event_timing_fit);
+  assert.ok(Number.isFinite(zeroWeight.event_timing_fit));
+  assert.deepEqual(zeroWeight.contradictions, []);
+  assert.ok(scoreEventBacktest(candidate, [{ year: 2018, type: "education", confidence: 1 }]).contradictions.length > 0);
 });

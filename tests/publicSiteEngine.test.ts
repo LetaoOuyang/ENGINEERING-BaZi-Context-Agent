@@ -154,6 +154,10 @@ test("B/C answers deterministically re-rank while D context cannot change rectif
   let state = createSession(config, unsureIntake());
   const initialScores = state.candidates.map((candidate: { candidate_id: string; total_score: number }) => [candidate.candidate_id, candidate.total_score]);
   state = answerQuestion(state, "B1_hair_whorl", "one_offset", config);
+  for (const year of [null, "", true, [], 0, 2020.5]) {
+    assert.throws(() => answerQuestion(state, "C1_major_turning_years", [{ year }], config), /invalid event list/i);
+  }
+  assert.equal(state.stage_one.event_answer_count, 0);
   state = answerQuestion(state, "C1_major_turning_years", [{ year: 2020, event_type: "major_turning", importance: "high" }], config);
   const rescored = scoreSession(state, config);
   const repeated = scoreSession(state, config);
@@ -166,6 +170,8 @@ test("B/C answers deterministically re-rank while D context cannot change rectif
   const withContext = answerQuestion(lockedBase, "D7_inner_preferred_direction", "Build a research product", config);
   assert.deepEqual(withContext.candidates, candidateSnapshot);
   assert.deepEqual(withContext.lock.selected_chart, selectedSnapshot);
+  assert.deepEqual(scoreSession(withContext, config), withContext);
+  assert.throws(() => answerQuestion(withContext, "B1_hair_whorl", "one_centered", config), /cannot change/i);
 });
 
 test("best and worst year polarity is config driven and changes deterministic event scoring", () => {

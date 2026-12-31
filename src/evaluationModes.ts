@@ -21,17 +21,12 @@ export function buildModeInput(evalCase: EvalCase, snapshot: HoldoutSnapshot, mo
   const derivative = objectValue(snapshot, "derivative_profile");
   const defaultDerivative = objectValue(snapshot, "default_derivative_profile") ?? derivative;
   const selectedDerivative = objectValue(snapshot, "selected_derivative_profile") ?? derivative;
-  const initialValue = objectValue(snapshot, "initial_value") ?? {
-    context_facts: arrayValue(snapshot, "context_box"),
-    known_life_events: arrayValue(snapshot, "known_life_events")
-  };
   const base = {
     mode,
     case_id: evalCase.case_id,
     forecast_horizon: evalCase.forecast_horizon,
     target_domains: evalCase.target_domains,
-    user_question: typeof snapshot.allowed_inputs.user_question === "string" ? snapshot.allowed_inputs.user_question : undefined,
-    known_life_events: arrayValue(snapshot, "known_life_events")
+    user_question: typeof snapshot.allowed_inputs.user_question === "string" ? snapshot.allowed_inputs.user_question : undefined
   };
 
   if (mode === "A_derivative_only") {
@@ -49,10 +44,18 @@ export function buildModeInput(evalCase: EvalCase, snapshot: HoldoutSnapshot, mo
       }
     };
   }
+  const knownLifeEvents = arrayValue(snapshot, "known_life_events");
+  const context = {
+    initial_value: objectValue(snapshot, "initial_value") ?? {
+      context_facts: arrayValue(snapshot, "context_box"),
+      known_life_events: knownLifeEvents
+    },
+    known_life_events: knownLifeEvents
+  };
   if (mode === "B_initial_value_only") {
     return {
       ...base,
-      initial_value: initialValue,
+      ...context,
       metadata: {
         uses_derivative_function: false,
         uses_initial_value: true,
@@ -67,7 +70,7 @@ export function buildModeInput(evalCase: EvalCase, snapshot: HoldoutSnapshot, mo
       ...base,
       derivative_profile: defaultDerivative,
       default_derivative_profile: defaultDerivative,
-      initial_value: initialValue,
+      ...context,
       default_chart: objectValue(snapshot, "default_chart"),
       metadata: {
         uses_derivative_function: true,
@@ -82,7 +85,7 @@ export function buildModeInput(evalCase: EvalCase, snapshot: HoldoutSnapshot, mo
     ...base,
     derivative_profile: selectedDerivative,
     selected_derivative_profile: selectedDerivative,
-    initial_value: initialValue,
+    ...context,
     selected_chart: objectValue(snapshot, "selected_chart"),
     metadata: {
       uses_derivative_function: true,

@@ -5,6 +5,7 @@ import { createDefaultChart, generateDerivedCandidateCharts, normalizeBoundaryFl
 import { normalizeContextBox } from "./contextBox.ts";
 import { loadQuestionBank, loadScoringConfig } from "./config.ts";
 import { scoreEventBacktest } from "./eventBacktest.ts";
+import { eventYear, isCalendarDate } from "./inputDates.ts";
 import { assertEvalCase } from "./evalCaseSchema.ts";
 import { classifyPredictionDomain } from "./predictionDomain.ts";
 import { buildForecastInput, ForecastInputBuildError } from "./forecastInputBuilder.ts";
@@ -130,7 +131,7 @@ function normalizeBirthInput(input: unknown): BirthInput {
   const recordedTime = text(record.recordedTime ?? record.recorded_time);
   const uncertaintyRange = text(record.uncertaintyRange ?? record.uncertainty_range) as BirthInput["uncertaintyRange"];
   const chartSex = text(record.chartSex ?? record.chart_sex) as ChartSex;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error("birth_input.birth_date must use YYYY-MM-DD.");
+  if (!isCalendarDate(birthDate)) throw new Error("birth_input.birth_date must use YYYY-MM-DD.");
   if (!birthplace || birthplace.length > 120) throw new Error("birth_input.birthplace is required and must not exceed 120 characters.");
   if (!UNCERTAINTY_RANGES.has(uncertaintyRange)) throw new Error("birth_input.uncertainty_range is invalid.");
   if (!CHART_SEX_VALUES.has(chartSex)) throw new Error("birth_input.chart_sex is invalid.");
@@ -163,7 +164,7 @@ function normalizeLifeEvents(input: unknown): LifeEvent[] {
   return input
     .filter((item): item is JsonValue => Boolean(item) && typeof item === "object" && !Array.isArray(item))
     .map((item) => ({
-      year: Number(item.year),
+      year: eventYear(item.year),
       type: text(item.type ?? item.event_type, "major_turning") as LifeEvent["type"],
       description: typeof item.description === "string" ? item.description : undefined,
       confidence: typeof item.confidence === "number" ? item.confidence : undefined
@@ -177,7 +178,7 @@ function normalizeRectificationLifeEvents(input: unknown): RectificationLifeEven
     .filter((item): item is JsonValue => Boolean(item) && typeof item === "object" && !Array.isArray(item))
     .map((item, index) => ({
       event_id: text(item.event_id, `event_${item.year ?? index + 1}`),
-      year: Number(item.year),
+      year: eventYear(item.year),
       month: typeof item.month === "number" ? item.month : undefined,
       event_type: text(item.event_type ?? item.type, "major_turning_point"),
       description: typeof item.description === "string" ? item.description : undefined,

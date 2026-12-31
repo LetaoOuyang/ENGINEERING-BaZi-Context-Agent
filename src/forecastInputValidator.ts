@@ -1,13 +1,34 @@
 import { loadForecastDomainMappingConfig, loadForecastHorizonsConfig } from "./config.ts";
 import { containsSecretValue } from "./secretSafety.ts";
+import { isCalendarDate } from "./inputDates.ts";
 import type { ForecastDomain, ForecastInput, ForecastInputValidationResult } from "./forecastInputTypes.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function containsSecret(value: unknown): boolean {
-  return containsSecretValue(value);
+export function validateChartEvidence(chart: unknown, profile: unknown, result?: unknown): string[] {
+  const errors: string[] = [];
+  if (!isRecord(chart) || typeof chart.chart_id !== "string" || !chart.chart_id.trim()) {
+    return ["selected_chart.chart_id is required."];
+  }
+  if (!isRecord(profile) || profile.source_chart_id !== chart.chart_id) {
+    errors.push("source_chart_id must match selected_chart.chart_id.");
+  }
+  if (isRecord(result)) {
+    if (result.selected_chart_id !== undefined && result.selected_chart_id !== chart.chart_id) {
+      errors.push("selected_chart_id must match selected_chart.chart_id.");
+    }
+    if (result.selected_chart_role !== undefined && result.selected_chart_role !== chart.chart_role) {
+      errors.push("selected_chart_role must match selected_chart.chart_role.");
+    }
+    const metadata = isRecord(result.metadata) ? result.metadata : {};
+    if (metadata.ai_used || metadata.ranking_modified_by_ai || metadata.context_box_used_for_rectification
+      || result.ai_used_for_rectification || result.context_box_used_for_rectification) {
+      errors.push("Rectification must exclude AI and context evidence.");
+    }
+  }
+  return errors;
 }
 
 export function validateForecastInput(input: unknown): ForecastInputValidationResult {
@@ -37,8 +58,13 @@ export function validateForecastInput(input: unknown): ForecastInputValidationRe
   }
 
   if (input.schema_version !== "forecast-input.v1") errors.push("schema_version must be forecast-input.v1.");
-  if (typeof input.current_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.current_date)) {
+  if (!isCalendarDate(input.current_date)) {
     errors.push("current_date must be YYYY-MM-DD.");
+  }
+  errors.push(...validateChartEvidence(input.selected_chart, input.derivative_function, input.rectification_summary));
+  if (!isRecord(input.rectification_summary) || typeof input.rectification_summary.selected_chart_id !== "string"
+    || input.rectification_summary.ai_used_for_rectification !== false || input.rectification_summary.context_box_used_for_rectification !== false) {
+    errors.push("rectification_summary must identify the chart and confirm the evidence boundaries.");
   }
 
   const forecastRequest = input.forecast_request;
@@ -77,7 +103,7 @@ export function validateForecastInput(input: unknown): ForecastInputValidationRe
     }
   }
 
-  if (containsSecret(input)) errors.push("ForecastInput must not include secrets or env contents.");
+  if (containsSecretValue(input)) errors.push("ForecastInput must not include secrets or env contents.");
   if (!Array.isArray(input.data_provenance)) errors.push("data_provenance must be an array.");
   if (!Array.isArray(input.warnings)) errors.push("warnings must be an array.");
 

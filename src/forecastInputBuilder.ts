@@ -1,4 +1,6 @@
 import { loadForecastDomainMappingConfig, loadForecastHorizonsConfig, loadForecastInputPolicyConfig } from "./config.ts";
+import { validateChartEvidence } from "./forecastInputValidator.ts";
+import { eventYear, isCalendarDate } from "./inputDates.ts";
 import type {
   ForecastContextFact,
   ForecastDataProvenance,
@@ -42,7 +44,7 @@ function normalizeConfidence(value: unknown, fallback = 0.5): number {
 function ensureCurrentDate(value: unknown): string {
   const candidate = text(value);
   if (!candidate) return todayIsoDate();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) throw new ForecastInputBuildError("INVALID_CURRENT_DATE", "current_date must be YYYY-MM-DD.");
+  if (!isCalendarDate(candidate)) throw new ForecastInputBuildError("INVALID_CURRENT_DATE", "current_date must be YYYY-MM-DD.");
   return candidate;
 }
 
@@ -53,7 +55,7 @@ function normalizeContextFact(value: unknown, index: number): ForecastContextFac
     fact_id: text(record.fact_id, text(record.id, `context_${index + 1}`)),
     category: text(record.category, "context"),
     field,
-    value: record.value ?? "",
+    value: clone(record.value ?? ""),
     source: text(record.source, "context_box"),
     confidence: normalizeConfidence(record.confidence),
     fact_type: text(record.fact_type, text(record.factType, "unknown")) as ForecastContextFact["fact_type"]
@@ -64,7 +66,7 @@ function normalizeLifeEvent(value: unknown, index: number): ForecastKnownLifeEve
   const record = isRecord(value) ? value : {};
   return {
     event_id: text(record.event_id, text(record.id, `event_${index + 1}`)),
-    year: Number(record.year),
+    year: eventYear(record.year),
     event_type: text(record.event_type, text(record.type, "unknown")),
     description: typeof record.description === "string" ? record.description : undefined,
     confidence: typeof record.confidence === "number" ? normalizeConfidence(record.confidence) : undefined
@@ -210,6 +212,8 @@ export function buildForecastInput(request: ForecastInputBuildRequest): Forecast
   const selectedChart = clone(request.selected_chart);
   const derivativeProfile = clone(request.derivative_profile);
   const rectificationResult = request.rectification_result && isRecord(request.rectification_result) ? clone(request.rectification_result) : undefined;
+  const evidenceErrors = validateChartEvidence(selectedChart, derivativeProfile, rectificationResult);
+  if (evidenceErrors.length) throw new ForecastInputBuildError("INVALID_CHART_EVIDENCE", evidenceErrors.join("; "));
   const contextFacts = Array.isArray(request.context_box) ? request.context_box.map(normalizeContextFact) : [];
   const knownLifeEvents = Array.isArray(request.known_life_events)
     ? request.known_life_events.map(normalizeLifeEvent).filter((event) => Number.isInteger(event.year))

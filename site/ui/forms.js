@@ -45,11 +45,13 @@ function buildTextField(question) {
 function buildTimeField(question) {
   const fieldset = make("fieldset", "time-choice-field");
   const legend = make("legend");
+  legend.id = `${question.id}_label`;
   legend.append(labelWithRequirement(question));
   const input = document.createElement("input");
   input.id = question.id;
   input.name = question.id;
   input.type = "time";
+  input.setAttribute("aria-labelledby", legend.id);
   input.required = Boolean(question.required);
   fieldset.append(legend, input);
 
@@ -184,12 +186,15 @@ export function renderQuestionForm(form, question, savedValue) {
     const editor = make("div", "event-editor");
     editor.dataset.maxItems = String(question.maxItems ?? 3);
     const existing = Array.isArray(savedValue) && savedValue.length ? savedValue : [{ year: "", description: "" }];
-    existing.forEach((item) => addEventRow(editor, item, question));
     const add = make("button", "secondary-button event-add", "添加另一个年份");
     add.type = "button";
+    const syncLimit = () => { add.disabled = editor.childElementCount >= Number(editor.dataset.maxItems); };
+    existing.forEach((item) => addEventRow(editor, item, question, syncLimit));
+    syncLimit();
     add.addEventListener("click", () => {
-      if (editor.querySelectorAll(".event-row").length < Number(editor.dataset.maxItems)) addEventRow(editor, {}, question);
-      if (editor.querySelectorAll(".event-row").length >= Number(editor.dataset.maxItems)) add.disabled = true;
+      if (add.disabled) return;
+      addEventRow(editor, {}, question, syncLimit);
+      syncLimit();
     });
     form.append(editor, add);
   } else {
@@ -197,7 +202,7 @@ export function renderQuestionForm(form, question, savedValue) {
     stack.append(make("span", "visually-hidden", question.title));
     const input = type === "short_text" ? document.createElement("textarea") : document.createElement("input");
     input.name = "answer";
-    input.value = typeof savedValue === "string" ? savedValue : "";
+    input.value = typeof savedValue === "string" && savedValue !== "skip" ? savedValue : "";
     if (type === "date") input.type = "date";
     else if (type === "time_or_range") input.type = "time";
     else {
@@ -213,7 +218,7 @@ export function renderQuestionForm(form, question, savedValue) {
   form.append(error);
 }
 
-function addEventRow(editor, item = {}, question = {}) {
+function addEventRow(editor, item, question, onRemove) {
   const row = make("div", "event-row");
   const year = document.createElement("input");
   year.type = "number";
@@ -244,7 +249,10 @@ function addEventRow(editor, item = {}, question = {}) {
   const remove = make("button", "event-remove", "移除");
   remove.type = "button";
   remove.setAttribute("aria-label", "移除这个事件");
-  remove.addEventListener("click", () => row.remove());
+  remove.addEventListener("click", () => {
+    row.remove();
+    onRemove();
+  });
   row.append(year);
   if (eventType.options.length) row.append(eventType);
   row.append(description, remove);
@@ -255,15 +263,25 @@ export function readQuestionValue(form, question) {
   if (question.inputType === "single_choice") return form.querySelector('input[name="answer"]:checked')?.value ?? "";
   if (question.inputType === "multi_choice") return [...form.querySelectorAll('input[name="answer"]:checked')].map((input) => input.value);
   if (question.inputType === "year_event_list") {
-    return [...form.querySelectorAll(".event-row")]
-      .map((row) => ({
-        year: row.querySelector(".event-year").value,
-        description: row.querySelector(".event-description").value.trim(),
+    const events = [];
+    for (const row of form.querySelectorAll(".event-row")) {
+      const year = row.querySelector(".event-year");
+      const description = row.querySelector(".event-description").value.trim();
+      year.removeAttribute("aria-invalid");
+      if (!year.validity.valid || (!year.value && description)) {
+        year.setAttribute("aria-invalid", "true");
+        year.focus();
+        throw new Error(`请填写 ${year.min} 至 ${year.max} 之间的整数年份。`);
+      }
+      if (!year.value) continue;
+      events.push({
+        year: year.valueAsNumber,
+        description,
         event_type: row.querySelector(".event-type")?.value ?? question.eventType,
         importance: "medium"
-      }))
-      .filter((item) => item.year)
-      .map((item) => ({ ...item, year: Number(item.year) }));
+      });
+    }
+    return events;
   }
   return form.querySelector('[name="answer"]')?.value.trim() ?? "";
 }

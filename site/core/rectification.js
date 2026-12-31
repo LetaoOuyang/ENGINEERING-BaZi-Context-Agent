@@ -184,8 +184,8 @@ function normalizeEvents(value, question) {
   return items
     .map((item) => {
       if (!item || typeof item !== "object") return null;
-      const year = Number(item.year);
-      if (!Number.isInteger(year)) return null;
+      const year = typeof item.year === "string" && /^\d+$/.test(item.year.trim()) ? Number(item.year) : item.year;
+      if (!Number.isSafeInteger(year) || year <= 0) return null;
       return {
         year,
         event_type: String(item.event_type ?? item.eventType ?? item.type ?? question.eventType ?? "major_turning"),
@@ -252,6 +252,7 @@ function informativeAnswerCount(answers) {
 
 export function scoreSession(state, runtimeConfig) {
   const { questionBank, scoringWeights, browser } = runtimeParts(runtimeConfig);
+  if (state.lock) return copy(state);
   const weights = browser.candidate_component_weights;
   const stageAnswers = state.answers?.stage_one ?? {};
   const candidates = state.candidates

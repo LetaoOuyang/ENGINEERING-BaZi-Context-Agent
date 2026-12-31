@@ -87,6 +87,13 @@ test("holdout builder removes hidden target fields terms and post-cutoff events"
   assert.equal(JSON.stringify(snapshot.allowed_inputs).includes("Stanford"), false);
   assert.equal(snapshot.redaction_metadata.removed_post_cutoff_events, 1);
   assert.equal(snapshot.redaction_metadata.hidden_targets_removed, true);
+
+  const nested = { ...evalCase.allowed_inputs, initial_value: { known_life_events: [{ year: 2015 }, { year: 2017 }] } };
+  const nestedSnapshot = buildHoldoutSnapshot({ ...evalCase, allowed_inputs: nested });
+  assert.deepEqual(nestedSnapshot.allowed_inputs.initial_value, { known_life_events: [{ year: 2015 }] });
+  assert.equal(nestedSnapshot.redaction_metadata.removed_post_cutoff_events, 2);
+  assert.equal(nestedSnapshot.valid, true);
+  assert.equal(nested.initial_value.known_life_events.length, 2);
 });
 
 test("leakage guard catches direct and temporal leakage", () => {
@@ -101,6 +108,14 @@ test("leakage guard catches direct and temporal leakage", () => {
   assert.equal(temporal.violations.some((item) => item.type === "temporal"), true);
   assert.equal(metadata.passed, false);
   assert.equal(metadata.violations.some((item) => item.type === "metadata"), true);
+
+  const mixedCase = runLeakageGuard({ note: "STANFORD mba, Stanford MBA" }, evalCase);
+  assert.equal(mixedCase.passed, false);
+  assert.equal(mixedCase.redacted_input.note, "[REDACTED], [REDACTED]");
+  const literal = runLeakageGuard({ note: "A+B (USA), AAB USA" }, {
+    ...evalCase, hidden_targets: [{ ...evalCase.hidden_targets[0], label: "a+b (USA)" }]
+  });
+  assert.equal(literal.redacted_input.note, "[REDACTED], AAB USA");
 });
 
 test("mode builder creates A/B/C/D with required exclusions", () => {
@@ -115,6 +130,10 @@ test("mode builder creates A/B/C/D with required exclusions", () => {
     "D_selected_chart_plus_initial_value_full_system"
   ].sort());
   assert.equal("initial_value" in modes.A_derivative_only, false);
+  assert.equal("known_life_events" in modes.A_derivative_only, false);
+  for (const mode of [modes.B_initial_value_only, modes.C_default_chart_plus_initial_value, modes.D_selected_chart_plus_initial_value_full_system]) {
+    assert.deepEqual(mode.known_life_events, snapshot.allowed_inputs.known_life_events);
+  }
   assert.equal("derivative_profile" in modes.B_initial_value_only, false);
   assert.equal(modes.C_default_chart_plus_initial_value.metadata.uses_default_chart, true);
   assert.equal(modes.D_selected_chart_plus_initial_value_full_system.metadata.uses_selected_chart, true);

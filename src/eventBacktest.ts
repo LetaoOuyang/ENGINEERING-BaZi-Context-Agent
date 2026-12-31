@@ -54,12 +54,12 @@ function scoreCandidate(candidate: CandidateChart, events: LifeEvent[], config: 
   const weightedTotal = per_event_scores.reduce((sum, item) => sum + item.score * eventWeight(item.event), 0);
   const weight = per_event_scores.reduce((sum, item) => sum + eventWeight(item.event), 0);
   const contradictions = per_event_scores
-    .filter((item) => item.score <= policy.contradiction_threshold)
+    .filter((item) => eventWeight(item.event) > 0 && item.score <= policy.contradiction_threshold)
     .map((item) => `${item.event.year} ${item.event.type} has weak branch relation fit`);
 
   return {
     candidate_id: candidate.candidate_id,
-    event_timing_fit: Number((weightedTotal / weight).toFixed(policy.score_precision_digits)),
+    event_timing_fit: weight > 0 ? Number((weightedTotal / weight).toFixed(policy.score_precision_digits)) : policy.neutral_score,
     per_event_scores,
     matched_rules: per_event_scores.map((item) => `${item.event.year}: ${item.rationale}`),
     contradictions,
