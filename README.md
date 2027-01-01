@@ -2,9 +2,9 @@
 
 # BaZi Context Agent
 
-**Letao (Theodore) Ouyang** · Design and engineering · June – August 2026
+**Letao (Theodore) Ouyang** · Design and engineering · June – August 2026
 
-[Open the app](https://www.theodoreoy.com/ENGINEERING-BaZi-Context-Agent/) · [Engineering route](docs/engineering-route.md) · [Prior art](docs/prior-art.md) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION.md)
+<p><a href="https://www.theodoreoy.com/ENGINEERING-BaZi-Context-Agent/" title="Open the app"><img src="assets/readme/open-the-app.svg" alt="Open the app" width="33%" height="48" align="top"></a><a href="docs/engineering-route.md" title="Engineering route"><img src="assets/readme/engineering-route.svg" alt="Engineering route" width="36%" height="48" align="top"></a><a href="docs/ARCHITECTURE.md" title="Architecture"><img src="assets/readme/architecture.svg" alt="Architecture" width="31%" height="48" align="top"></a></p>
 
 I built a BaZi app that can compare **all 12 traditional birth hours** in 15 to 17 questions. It shows which evidence changed the ranking, how far the best candidate leads and when the result is still provisional.
 
@@ -48,13 +48,24 @@ The [holdout builder](src/holdoutBuilder.ts) removes target facts, terms that na
 
 Run `npm ci --ignore-scripts` and `npm run check` to verify the browser build, scoring rules and [127 tests](tests/). The [browser checks](docs/VALIDATION.md) cover both the ranking and the report. The [TypeScript demo](src/demo.ts) walks through a sample case.
 
-[Engineering diagram](assets/route.webp) · [Browser app](site/) · [Research API](src/) · [Scoring configuration](configs/) · [Project scripts](package.json)
+<details>
+<summary>Scoring, evaluation and implementation</summary>
+
+- [Engineering diagram](assets/route.webp)
+- [Browser app](site/)
+- [Research API](src/)
+- [Scoring configuration](configs/)
+- [Project scripts](package.json)
+- [Prior art](docs/prior-art.md)
+- [Evaluation](docs/EVALUATION.md)
+
+</details>
 
 ## Citation
 
-Letao (Theodore) Ouyang, *BaZi Context Agent* (2026), <https://www.theodoreoy.com/ENGINEERING-BaZi-Context-Agent/>.
+Letao (Theodore) Ouyang, [*BaZi Context Agent*](https://www.theodoreoy.com/ENGINEERING-BaZi-Context-Agent/) (2026).
 See [CITATION.cff](CITATION.cff).
 
-[theodore.oy2025@gmail.com](mailto:theodore.oy2025@gmail.com) · [10@alumni.duke.edu](mailto:10@alumni.duke.edu)
+<p align="center"><sub><a href="mailto:theodore.oy2025@gmail.com">theodore.oy2025@gmail.com</a> · <a href="mailto:10@alumni.duke.edu">10@alumni.duke.edu</a></sub></p>
 
 © Letao (Theodore) Ouyang. All rights reserved.
