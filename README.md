@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/cover.webp" alt="Cover: BaZi Context Agent" width="100%"></p>
+<p align="center"><picture><source media="(max-width: 645px), (min-width: 768px) and (max-width: 961px)" srcset="https://raw.githubusercontent.com/LetaoOuyang/ENGINEERING-BaZi-Context-Agent/main/assets/cover-mobile.webp"><img src="assets/cover.webp" alt="Cover: BaZi Context Agent" width="100%"></picture></p>
 
 # BaZi Context Agent
 
@@ -31,6 +31,8 @@ The [forecast engine](site/core/forecast.js) reads the locked chart and produces
 A [server test](tests/server.test.ts) revealed that the ranking endpoint accepted context facts. I changed the response to report how many it used for ranking. Tests require that count to be **zero**. A [source check](tests/noAiBoundary.test.ts) also rejects model-provider imports on the ranking path.
 
 The research API allows optional models only after the chart is locked. The sibling project [Divination and Destiny Studies](https://github.com/LetaoOuyang/ENGINEERING-Divination-and-Destiny-Studies) explores what happens when a model compares candidates under explicit evidence rules.
+
+<p><a href="assets/route.webp" title="Open the full engineering diagram"><picture><source media="(max-width: 645px), (min-width: 768px) and (max-width: 961px)" srcset="https://raw.githubusercontent.com/LetaoOuyang/ENGINEERING-BaZi-Context-Agent/main/assets/readme/network.svg"><img src="assets/route.webp" alt="Keeping present evidence out of the birth hour" width="100%"></picture></a></p>
 
 ## What does each input add?
 
